@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>교실용 타이머</title>
+<style>
+  :root{
+    --bg:#f7f9fc; --card:#ffffff; --accent:#2b8cff; --danger:#ff4d4f; --ok:#27ae60;
+  }
+  *{box-sizing:border-box;font-family:Inter, "Noto Sans KR", system-ui, Arial;}
+  body{margin:0;background:linear-gradient(180deg,#eaf2ff 0%,var(--bg) 100%);display:flex;align-items:center;justify-content:center;height:100vh;padding:20px}
+  .card{width:100%;max-width:1000px;background:var(--card);border-radius:12px;box-shadow:0 6px 30px rgba(20,40,80,0.08);padding:20px;display:grid;grid-template-columns:1fr 340px;gap:18px;align-items:start}
+  @media (max-width:920px){.card{grid-template-columns:1fr;}}
+  .display{display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px}
+  .time{font-weight:800;font-size:108px;color:#0b2546;letter-spacing:2px;text-align:center}
+  .label{font-size:14px;color:#415069}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  button{padding:10px 14px;border-radius:8px;border:0;background:var(--accent);color:white;font-weight:700;cursor:pointer}
+  button.secondary{background:#f0f4ff;color:#0b2546;border:1px solid rgba(11,37,70,0.06)}
+  button.danger{background:var(--danger)}
+  button.ghost{background:transparent;color:#0b2546;border:1px solid rgba(11,37,70,0.06)}
+  input[type=number]{width:84px;padding:10px;border-radius:8px;border:1px solid #e6eefc;text-align:center;font-size:18px}
+  .side{border-left:1px dashed rgba(10,20,40,0.04);padding-left:18px;display:flex;flex-direction:column;gap:12px}
+  @media (max-width:920px){.side{border-left:none;padding-left:0}}
+  .presets{display:flex;gap:8px;flex-wrap:wrap}
+  .progress-wrap{height:12px;background:#eef6ff;border-radius:999px;overflow:hidden;width:100%}
+  .progress{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),#66c2ff);transition:width 0.4s linear, background 0.25s ease;border-radius:999px}
+  .small{font-size:13px;color:#4b5b76}
+  .footer{display:flex;gap:8px;align-items:center;justify-content:space-between;padding-top:6px;width:100%}
+  .big-btn{font-size:18px;padding:14px 18px;border-radius:10px}
+  .ended{animation:flash 800ms ease-in-out 3}
+  @keyframes flash{50%{transform:scale(1.02);box-shadow:0 8px 30px rgba(43,140,255,0.18)}}
+  .muted{opacity:0.65;font-size:13px}
+  .round{font-weight:700;color:#22314a}
+  .fullscreen-time{font-size:18vw}
+  .bg-flash{animation:bgFlash 1.2s ease-in-out 2}
+  @keyframes bgFlash{50%{background:linear-gradient(90deg,#fff6f6,#ffecec)}}
+</style>
+</head>
+<body>
+  <div class="card" role="application" aria-label="교실 타이머">
+    <div class="display">
+      <div class="label">남은 시간</div>
+      <div id="time" class="time" aria-live="polite">00:00</div>
+      <div class="label round">회차: <span id="round">1</span> &nbsp;|&nbsp; 모드: <span id="mode">카운트다운</span></div>
+
+      <div class="controls" role="toolbar" aria-label="타이머 조작">
+        <button id="start" class="big-btn">시작</button>
+        <button id="pause" class="big-btn secondary">일시정지</button>
+        <button id="reset" class="big-btn secondary">초기화</button>
+        <button id="skip" class="big-btn ghost">스킵 +1분</button>
+        <button id="fullscreen" class="big-btn secondary">전체화면</button>
+      </div>
+
+      <!-- 메인 타이머 아래에 큰 프로그래스바 추가 -->
+      <div style="width:100%;display:flex;flex-direction:column;gap:8px;align-items:center">
+        <div class="progress-wrap" aria-hidden="true" title="진행률" style="width:80%">
+          <div id="progress" class="progress"></div>
+        </div>
+        <div class="small muted" id="eta">--</div>
+      </div>
+
+      <div class="footer">
+        <div class="small muted">단축키: Space 시작/일시정지 · R 초기화 · F 전체화면 · S 스킵</div>
+        <div class="small">음: <label><input id="soundToggle" type="checkbox" checked /> 켬</label></div>
+      </div>
+    </div>
+
+    <aside class="side" aria-label="설정 및 프리셋">
+      <div>
+        <div class="label">직접 설정</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <div>
+            <div class="small">분</div>
+            <input id="minutes" type="number" min="0" max="999" value="45" />
+          </div>
+          <div>
+            <div class="small">초</div>
+            <input id="seconds" type="number" min="0" max="59" value="0" />
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button id="setBtn" class="secondary">설정</button>
+          <button id="countUpBtn" class="secondary">스톱워치</button>
+          <button id="savePreset" class="secondary">프리셋 저장</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="label">자주 쓰는 시간</div>
+        <div class="presets" style="margin-top:8px" id="presetList">
+          <button class="secondary preset" data-min="45" data-sec="0">45분 수업</button>
+          <button class="secondary preset" data-min="40" data-sec="0">40분</button>
+          <button class="secondary preset" data-min="15" data-sec="0">15분 쉬는시간</button>
+          <button class="secondary preset" data-min="5" data-sec="0">5분</button>
+          <button class="secondary preset" data-min="3" data-sec="0">3분</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="label">설정</div>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+          <label class="small"><input id="autoReset" type="checkbox" /> 자동 리셋</label>
+          <label class="small"><input id="repeat" type="checkbox" /> 연속 반복</label>
+        </div>
+        <div style="margin-top:12px" class="small muted">종료 시 부저가 울립니다. (브라우저 허용 필요)</div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+  // 요소
+  const timeEl = document.getElementById('time');
+  const progressEl = document.getElementById('progress');
+  const startBtn = document.getElementById('start');
+  const pauseBtn = document.getElementById('pause');
+  const resetBtn = document.getElementById('reset');
+  const skipBtn = document.getElementById('skip');
+  const fullscreenBtn = document.getElementById('fullscreen');
+  const minutesInput = document.getElementById('minutes');
+  const secondsInput = document.getElementById('seconds');
+  const setBtn = document.getElementById('setBtn');
+  const presetList = document.getElementById('presetList');
+  const soundToggle = document.getElementById('soundToggle');
+  const autoReset = document.getElementById('autoReset');
+  const countUpBtn = document.getElementById('countUpBtn');
+  const savePresetBtn = document.getElementById('savePreset');
+  const repeatChk = document.getElementById('repeat');
+  const roundEl = document.getElementById('round');
+  const modeEl = document.getElementById('mode');
+  const etaEl = document.getElementById('eta');
+
+  // 상태
+  let totalSeconds = Number(minutesInput.value)*60 + Number(secondsInput.value);
+  let remaining = totalSeconds;
+  let timer = null;
+  let running = false;
+  let countUp = false;
+  let round = 1;
+
+  // 오디오
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const audioCtx = AudioCtx ? new AudioCtx() : null;
+  function beep(times=1, tone=880){
+    if(!soundToggle.checked || !audioCtx) return;
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    let now = audioCtx.currentTime;
+    for(let i=0;i<times;i++){
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(tone - i*60, now + i*0.25);
+      g.gain.setValueAtTime(0.0001, now + i*0.25);
+      g.gain.exponentialRampToValueAtTime(0.18, now + i*0.25 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i*0.25 + 0.18);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now + i*0.25); o.stop(now + i*0.25 + 0.2);
+    }
+  }
+
+  function formatTime(s){
+    s = Math.max(0, Math.floor(s));
+    const mm = Math.floor(s/60).toString().padStart(2,'0');
+    const ss = (s%60).toString().padStart(2,'0');
+    return mm+':'+ss;
+  }
+
+  function updateDisplay(){
+    timeEl.textContent = formatTime(remaining);
+    roundEl.textContent = round;
+    modeEl.textContent = countUp ? '스톱워치' : '카운트다운';
+    if(totalSeconds > 0){
+      const pct = countUp ? Math.min(100, (remaining/totalSeconds)*100) : ((totalSeconds - remaining)/totalSeconds)*100;
+      progressEl.style.width = pct + '%';
+      etaEl.textContent = countUp ? '' : `${Math.ceil(remaining/60)}분 남음`;
+      // 색상 단계: 초반(녹색) -> 중간(노랑) -> 끝(빨강)
+      if(!countUp){
+        if(pct >= 66){
+          // 초반: 녹색
+          progressEl.style.background = 'linear-gradient(90deg,#27ae60,#6ee7b7)';
+        } else if(pct >= 33){
+          // 중간: 노란
+          progressEl.style.background = 'linear-gradient(90deg,#f6c244,#ffd27a)';
+        } else {
+          // 끝: 빨강
+          progressEl.style.background = 'linear-gradient(90deg,#ff4d4f,#ff9a9e)';
+        }
+      } else {
+        // 카운트업 모드: 기본 블루 그라데이션
+        progressEl.style.background = 'linear-gradient(90deg,var(--accent),#66c2ff)';
+      }
+    } else {
+      progressEl.style.width = '0%';
+      etaEl.textContent = '--';
+    }
+
+    // 경고
+    if(!countUp && remaining <= 10 && running){
+      timeEl.style.color = 'var(--danger)';
+      timeEl.classList.add('ended');
+      document.body.classList.add('bg-flash');
+    } else {
+      timeEl.style.color = '';
+      timeEl.classList.remove('ended');
+      document.body.classList.remove('bg-flash');
+    }
+  }
+
+  function saveState(){
+    const presets = Array.from(presetList.querySelectorAll('.preset')).map(b=>({min:b.dataset.min, sec:b.dataset.sec, label:b.textContent}));
+    localStorage.setItem('classTimer_v2', JSON.stringify({
+      minutes: minutesInput.value, seconds: secondsInput.value,
+      autoReset: autoReset.checked, sound: soundToggle.checked,
+      presets, repeat: repeatChk.checked
+    }));
+  }
+  function loadState(){
+    try{
+      const s = JSON.parse(localStorage.getItem('classTimer_v2') || '{}');
+      if(s.minutes) minutesInput.value = s.minutes;
+      if(s.seconds) secondsInput.value = s.seconds;
+      autoReset.checked = !!s.autoReset;
+      soundToggle.checked = s.sound !== false;
+      repeatChk.checked = !!s.repeat;
+      if(Array.isArray(s.presets) && s.presets.length){
+        // clear existing except defaults
+        presetList.innerHTML = '';
+        s.presets.forEach(p=>{
+          const btn = document.createElement('button');
+          btn.className = 'secondary preset';
+          btn.dataset.min = p.min; btn.dataset.sec = p.sec;
+          btn.textContent = p.label || `${p.min}분 ${p.sec}초`;
+          presetList.appendChild(btn);
+        });
+      }
+    }catch(e){}
+  }
+
+  function startTimer(){
+    if (running) return;
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    running = true;
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+    if(timer) clearInterval(timer);
+    const tick = () => {
+      if(!countUp){
+        remaining = Math.max(0, remaining - 1);
+      } else {
+        remaining = Math.min(999*60+59, remaining + 1);
+      }
+      updateDisplay();
+      if(!countUp && remaining <= 0){
+        finish();
+      }
+      if(countUp && remaining >= 999*60+59) { finish(); }
+    };
+    updateDisplay();
+    timer = setInterval(tick, 1000);
+  }
+
+  function pauseTimer(){
+    running = false;
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+    if(timer) { clearInterval(timer); timer = null; }
+  }
+
+  function resetTimer(){
+    pauseTimer();
+    if(!countUp){
+      remaining = totalSeconds;
+    } else {
+      remaining = 0;
+    }
+    updateDisplay();
+  }
+
+  function finish(){
+    pauseTimer();
+    // end sound & flash
+    beep(3, 920);
+    timeEl.classList.add('ended');
+    setTimeout(()=>timeEl.classList.remove('ended'), 2000);
+    // 다음 동작: 자동리셋 or 반복
+    if(repeatChk.checked && !countUp){
+      round++;
+      roundEl.textContent = round;
+      remaining = totalSeconds;
+      startTimer();
+    } else if(autoReset.checked){
+      resetTimer();
+    }
+  }
+
+  // 이벤트
+  startBtn.addEventListener('click', ()=> startTimer());
+  pauseBtn.addEventListener('click', ()=> pauseTimer());
+  resetBtn.addEventListener('click', ()=> { round = 1; resetTimer(); });
+  skipBtn.addEventListener('click', ()=> {
+    // 수업 중 간단히 +60초
+    remaining += 60;
+    updateDisplay();
+  });
+  fullscreenBtn.addEventListener('click', ()=> {
+    const el = document.documentElement;
+    if(!document.fullscreenElement) el.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  setBtn.addEventListener('click', ()=> {
+    countUp = false;
+    totalSeconds = Math.max(0, Number(minutesInput.value)*60 + Number(secondsInput.value));
+    remaining = totalSeconds;
+    round = 1;
+    saveState();
+    updateDisplay();
+  });
+
+  countUpBtn.addEventListener('click', ()=> {
+    countUp = true;
+    totalSeconds = Math.max(1, Number(minutesInput.value)*60 + Number(secondsInput.value) || 60);
+    remaining = 0;
+    round = 1;
+    saveState();
+    updateDisplay();
+  });
+
+  presetList.addEventListener('click', (e)=>{
+    const b = e.target.closest('.preset');
+    if(!b) return;
+    countUp = false;
+    minutesInput.value = b.dataset.min;
+    secondsInput.value = b.dataset.sec;
+    totalSeconds = Number(b.dataset.min)*60 + Number(b.dataset.sec);
+    remaining = totalSeconds;
+    round = 1;
+    saveState();
+    updateDisplay();
+  });
+
+  savePresetBtn.addEventListener('click', ()=>{
+    const min = String(Math.max(0, Number(minutesInput.value)));
+    const sec = String(Math.max(0, Number(secondsInput.value)));
+    const label = `${min}m ${sec}s`;
+    const btn = document.createElement('button');
+    btn.className = 'secondary preset';
+    btn.dataset.min = min; btn.dataset.sec = sec;
+    btn.textContent = label;
+    presetList.appendChild(btn);
+    saveState();
+  });
+
+  // 키보드
+  document.addEventListener('keydown', (e)=>{
+    if(e.code === 'Space'){ e.preventDefault(); running ? pauseTimer() : startTimer(); }
+    if(e.key.toLowerCase() === 'r'){ round = 1; resetTimer(); }
+    if(e.key.toLowerCase() === 'f'){ const el=document.documentElement; if(!document.fullscreenElement) el.requestFullscreen?.(); else document.exitFullscreen?.(); }
+    if(e.key.toLowerCase() === 's'){ remaining += 60; updateDisplay(); }
+  });
+
+  [minutesInput, secondsInput].forEach(inp=> inp.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ setBtn.click(); } }));
+
+  // 초기화
+  loadState();
+  totalSeconds = Math.max(0, Number(minutesInput.value)*60 + Number(secondsInput.value));
+  remaining = totalSeconds;
+  pauseBtn.disabled = true;
+  updateDisplay();
+  [minutesInput, secondsInput, autoReset, soundToggle, repeatChk].forEach(i => i.addEventListener('change', saveState));
+
+  // 모바일: 사용자 제스처 없이 소리 재생 제한 대응(사용자가 누를 때 활성화)
+  document.addEventListener('click', function once(){ if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); document.removeEventListener('click', once); }, {once:true});
+</script>
+</body>
+</html>
